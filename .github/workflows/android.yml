@@ -1,21 +1,34 @@
+
 name: Build Frost Studio Android APK
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     paths:
-      - 'frost_studio_android_v0.1.1.zip'
+      - '**/*.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build-android:
+    name: Build Android ARM64
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout source archive
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Extract project
-        run: unzip -q frost_studio_android_v0.1.1.zip
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -23,27 +36,55 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
       - name: Install Android NDK
-        run: sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Configure Android toolchain
         run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+
+      - name: Configure Android NDK
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> $GITHUB_ENV
 
       - name: Install cargo-apk
         run: cargo install cargo-apk --locked
 
-      - name: Build APK
-        working-directory: frost_studio
-        run: cargo apk build --release --lib --target aarch64-linux-android
+      - name: Build Frost Studio APK
+        run: |
+          cargo apk build \
+            --release \
+            --lib \
+            --target aarch64-linux-android
 
-      - name: Upload APK artifact
+      - name: Collect APK
+        shell: bash
+        run: |
+          APK=$(find target -type f -name "*.apk" | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK não encontrado!"
+            find target -maxdepth 6 -type f
+            exit 1
+          fi
+
+          mkdir -p dist
+          cp "$APK" dist/FrostStudio.apk
+
+          echo "APK gerado:"
+          ls -lh dist/FrostStudio.apk
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: frost-studio-android-arm64
-          path: frost_studio/target/android-artifacts/release/apk/*.apk
+          name: Frost-Studio-Android-ARM64
+          path: dist/FrostStudio.apk
           if-no-files-found: error
           retention-days: 14
+          
