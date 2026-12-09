@@ -1,0 +1,49 @@
+name: Build Frost Studio Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'frost_studio_android_v0.1.1.zip'
+      - '.github/workflows/android.yml'
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source archive
+        uses: actions/checkout@v4
+
+      - name: Extract project
+        run: unzip -q frost_studio_android_v0.1.1.zip
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: sdkmanager "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Configure Android toolchain
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install cargo-apk
+        run: cargo install cargo-apk --locked
+
+      - name: Build APK
+        working-directory: frost_studio
+        run: cargo apk build --release --lib --target aarch64-linux-android
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frost-studio-android-arm64
+          path: frost_studio/target/android-artifacts/release/apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
